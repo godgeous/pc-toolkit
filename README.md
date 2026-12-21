@@ -82,6 +82,12 @@ This creates `PC Toolkit.exe` in the same folder.
 
 You can also add a tool without building anything: put a `.ps1` file in `PC Toolkit data\Scripts` and it gets its own box the next time you open the app. Don't edit the built-in scripts there, because the app restores them.
 
+## A note on AI
+
+The PowerShell scripts behind PC Toolkit came first. I built some by hand and sourced others from elsewhere, and I was already using them before AI was involved.
+
+I then used AI (Claude) to bring them together in a clearer form. It helped build the app window, rework and extend the scripts, and write these guides. [More about how it was made](docs/about.md#how-ai-was-used)
+
 ## Licence and credits
 
 PC Toolkit is free software under the [GNU General Public License v3.0](LICENSE). It comes with no warranty.
