@@ -23,7 +23,7 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("PC Toolkit")]
 [assembly: AssemblyProduct("PC Toolkit")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 static class Program
 {
@@ -125,6 +125,12 @@ class MainWindow
     readonly TextBlock status;
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     string lastLog;
+    bool aurora;   // the colourful theme; otherwise Nord's blue
+
+    // Nord's Aurora colours, lightened a little so text in them is easy to read.
+    // The app installer uses the same ones.
+    static readonly string[] AuroraColours = { "#E6929A", "#E3A48E", "#EBCB8B", "#A3BE8C", "#CDA9C7" };
+    readonly List<Action> painters = new List<Action>();   // one for each card
 
     const string Layout = @"
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
@@ -211,10 +217,20 @@ class MainWindow
   </Window.Resources>
   <DockPanel Background='#2E3440'>
     <Border DockPanel.Dock='Top' Background='#272C36' Padding='24,16'>
-      <StackPanel>
-        <TextBlock Text='PC Toolkit' FontSize='22' FontWeight='SemiBold' Foreground='White'/>
-        <TextBlock Text='Free tools to set up, tidy and fine-tune your Windows PC' Foreground='#C3CBD9' Margin='0,2,0,0'/>
-      </StackPanel>
+      <DockPanel>
+        <Button x:Name='Theme' DockPanel.Dock='Right' VerticalAlignment='Center' Margin='16,0,0,0'/>
+        <StackPanel>
+          <TextBlock Text='PC Toolkit' FontSize='22' FontWeight='SemiBold' Foreground='White'/>
+          <TextBlock Text='Free tools to set up, tidy and fine-tune your Windows PC' Foreground='#C3CBD9' Margin='0,2,0,0' TextWrapping='Wrap'/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border x:Name='Ribbon' DockPanel.Dock='Top' Height='3' Margin='0,-3,0,0'>
+      <Border.Background>
+        <LinearGradientBrush StartPoint='0,0' EndPoint='1,0'>
+          <GradientStop Color='#E6929A' Offset='0'/><GradientStop Color='#E3A48E' Offset='0.25'/><GradientStop Color='#EBCB8B' Offset='0.5'/><GradientStop Color='#A3BE8C' Offset='0.75'/><GradientStop Color='#CDA9C7' Offset='1'/>
+        </LinearGradientBrush>
+      </Border.Background>
     </Border>
     <Border DockPanel.Dock='Bottom' Background='#272C36' BorderBrush='#434C5E' BorderThickness='0,1,0,0' Padding='24,10,16,2'>
       <DockPanel>
@@ -230,7 +246,7 @@ class MainWindow
       <StackPanel Margin='24,16,24,8'>
         <TextBlock TextWrapping='Wrap' Foreground='#C3CBD9' LineHeight='20' Margin='2,0,0,14'>
           <Run Foreground='#ECEFF4' FontWeight='SemiBold'>New here?</Run> Each box below is a separate tool, and you can use them in any order. Rest the mouse on a button to see what it does. Nothing on your PC changes until you choose or confirm it.<LineBreak/>
-          <Run FontFamily='Segoe Fluent Icons, Segoe MDL2 Assets' Foreground='#88C0D0'>&#xEA18;</Run> means Windows will ask for administrator permission first.
+          <Run x:Name='Shield' FontFamily='Segoe Fluent Icons, Segoe MDL2 Assets' Foreground='#88C0D0'>&#xEA18;</Run> means Windows will ask for administrator permission first.
         </TextBlock>
         <StackPanel x:Name='Cards'/>
       </StackPanel>
@@ -258,7 +274,38 @@ class MainWindow
             try { DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(Window).Handle, 20, ref on, 4); }
             catch (Exception) { }
         };
+        aurora = File.Exists(ThemeFile) && File.ReadAllText(ThemeFile).Trim() == "aurora";
+        ((Button)Window.FindName("Theme")).Click += delegate
+        {
+            aurora = !aurora;
+            ApplyTheme();
+            try { File.WriteAllText(ThemeFile, aurora ? "aurora" : "nord"); }
+            catch (Exception ex) { status.Text = "Your colour choice could not be saved: " + ex.Message; }
+        };
         BuildCards();
+        ApplyTheme();
+    }
+
+    // Read by the app installer too, so both windows match.
+    string ThemeFile { get { return Path.Combine(data, "theme.txt"); } }
+
+    void ApplyTheme()
+    {
+        var button = (Button)Window.FindName("Theme");
+        button.Content = aurora ? "Use Nord blue" : "Use Aurora colours";
+        button.ToolTip = aurora ? "Go back to the calmer blue theme" : "Switch to a more colourful theme";
+        ((Border)Window.FindName("Ribbon")).Visibility = aurora ? Visibility.Visible : Visibility.Collapsed;
+        ((System.Windows.Documents.Run)Window.FindName("Shield")).Foreground = Colour(aurora ? "#CDA9C7" : "#88C0D0");
+        foreach (Action paint in painters) paint();
+    }
+
+    // A little of one colour mixed into another.
+    static Brush Mix(string hex, string into, double amount)
+    {
+        var a = (Color)ColorConverter.ConvertFromString(hex);
+        var b = (Color)ColorConverter.ConvertFromString(into);
+        Func<byte, byte, byte> mix = (x, y) => (byte)Math.Round(x * amount + y * (1 - amount));
+        return new SolidColorBrush(Color.FromRgb(mix(a.R, b.R), mix(a.G, b.G), mix(a.B, b.B)));
     }
 
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
@@ -318,6 +365,7 @@ class MainWindow
     void AddCard(string title, string description, List<Tool> tools)
     {
         var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        Button main = null;
         for (int i = 0; i < tools.Count; i++)
         {
             Tool tool = tools[i];
@@ -334,19 +382,30 @@ class MainWindow
                 button.ToolTip = new TextBlock { Text = tip, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 };
                 System.Windows.Automation.AutomationProperties.SetHelpText(button, tip);
             }
-            if (i == 0) { button.Background = Colour("#88C0D0"); button.BorderBrush = Colour("#88C0D0"); button.Foreground = Colour("#272C36"); }
+            if (i == 0) { main = button; button.Foreground = Colour("#272C36"); }
             button.Click += delegate { Run(title, tool, buttons); };
             buttons.Children.Add(button);
         }
 
         var body = new StackPanel();
-        body.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold });
+        var heading = new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold };
+        body.Children.Add(heading);
         body.Children.Add(new TextBlock { Text = description, Foreground = Colour("#C3CBD9"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
         body.Children.Add(buttons);
-        cards.Children.Add(new Border
+        var card = new Border
         {
-            Background = Colour("#3B4252"), BorderBrush = Colour("#434C5E"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
             Padding = new Thickness(18, 14, 18, 6), Margin = new Thickness(0, 0, 0, 12), Child = body
+        };
+        cards.Children.Add(card);
+
+        string own = AuroraColours[painters.Count % AuroraColours.Length];
+        painters.Add(delegate
+        {
+            main.Background = main.BorderBrush = Colour(aurora ? own : "#88C0D0");
+            heading.Foreground = Colour(aurora ? own : "#ECEFF4");
+            card.Background = aurora ? Mix(own, "#3B4252", 0.07) : Colour("#3B4252");
+            card.BorderBrush = aurora ? Mix(own, "#3B4252", 0.4) : Colour("#434C5E");
         });
     }
 

@@ -20,6 +20,9 @@ Portable copies often can't be detected. If it was installed normally, please [r
 **Where are my settings and logs?**
 In `PC Toolkit data`, beside the app. Press **Open data folder** on the first screen. If the app is somewhere it can't write, such as Program Files, the folder is in `%LOCALAPPDATA%` instead.
 
+**Can I change the colours?**
+Yes. Press **Use Aurora colours** at the top of the first screen, or **Use Nord blue** to go back. If the app installer is already open, close and reopen it to see the change. SlimBrave Neo keeps its own look.
+
 **How do I update PC Toolkit?**
 Close it, download the new version and replace the old file. Keep the `PC Toolkit data` folder to keep your choices.
 

@@ -548,6 +548,7 @@ $xaml = @'
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Margin" Value="0,2"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="BorderBrush" Value="#88C0D0"/>
             <Setter Property="Foreground" Value="#ECEFF4"/>
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
@@ -561,8 +562,8 @@ $xaml = @'
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#ECEFF4"/></Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
-                            <Setter TargetName="box" Property="Background" Value="#88C0D0"/>
-                            <Setter TargetName="box" Property="BorderBrush" Value="#88C0D0"/>
+                            <Setter TargetName="box" Property="Background" Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            <Setter TargetName="box" Property="BorderBrush" Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="White"/></Trigger>
                     </ControlTemplate.Triggers>
@@ -593,6 +594,13 @@ $xaml = @'
         </Grid.RowDefinitions>
 
         <!-- ===== HEADER ===== -->
+        <Border x:Name="AuroraRibbon" Grid.Row="0" Height="3" VerticalAlignment="Bottom" Panel.ZIndex="1" Visibility="Collapsed">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#E6929A" Offset="0"/><GradientStop Color="#E3A48E" Offset="0.25"/><GradientStop Color="#EBCB8B" Offset="0.5"/><GradientStop Color="#A3BE8C" Offset="0.75"/><GradientStop Color="#CDA9C7" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+        </Border>
         <Border Grid.Row="0" Background="#272C36" Padding="20,14">
             <Grid>
                 <TextBlock Text="Windows App Installer" FontSize="22" FontWeight="Bold"
@@ -807,8 +815,19 @@ $xaml = @'
 # ====================================================================
 # PARSE XAML & FIND CONTROLS
 # ====================================================================
+# Colours: Nord blue, or the colourful Aurora theme chosen on PC Toolkit's first screen.
+$themeFile = Join-Path (Split-Path -Parent $script:ScriptDir) "theme.txt"
+$script:Aurora = (Test-Path -LiteralPath $themeFile) -and "$(Get-Content -LiteralPath $themeFile -TotalCount 1)".Trim() -eq "aurora"
+$script:Accent = "#88C0D0"
+$script:AuroraColours = "#E6929A", "#E3A48E", "#EBCB8B", "#A3BE8C", "#CDA9C7"
+if ($script:Aurora) {
+    $script:Accent = "#CDA9C7"
+    # accent, accent under the mouse, accent when disabled, selected row
+    $xaml = $xaml.Replace("#88C0D0", $script:Accent).Replace("#9BCEDC", "#DBC0D6").Replace("#4A6572", "#66586B").Replace("#3F5B73", "#5F4F69")
+}
 $reader  = [System.Xml.XmlNodeReader]::new([xml]$xaml)
 $window  = [Windows.Markup.XamlReader]::Load($reader)
+if ($script:Aurora) { $window.FindName("AuroraRibbon").Visibility = "Visible" }
 
 # Dark title bar to match the window (older versions of Windows ignore this).
 $window.Add_SourceInitialized({
@@ -946,7 +965,7 @@ function Set-AppLabel {
     } elseif ($script:OtherEditions.ContainsKey($app.Id)) {
         $badge = [Windows.Documents.Run]::new("   you have $($script:OtherEditions[$app.Id] -join ', ')")
         $badge.FontSize = 11
-        $badge.Foreground = "#88C0D0"
+        $badge.Foreground = $script:Accent
         $label.Inlines.Add($badge)
     }
     if ($app.Type -eq "github" -and $AllCheckboxes.ContainsKey($app.Id)) {
@@ -1112,6 +1131,14 @@ function Update-InstalledState {
     }
 }
 
+# A little of one colour mixed into another.
+function Get-MixedColour {
+    param([string]$Colour, [string]$Into, [double]$Amount)
+    $a = [Windows.Media.ColorConverter]::ConvertFromString($Colour)
+    $b = [Windows.Media.ColorConverter]::ConvertFromString($Into)
+    return "#{0:X2}{1:X2}{2:X2}" -f [int]($a.R * $Amount + $b.R * (1 - $Amount)), [int]($a.G * $Amount + $b.G * (1 - $Amount)), [int]($a.B * $Amount + $b.B * (1 - $Amount))
+}
+
 # Adds an empty group to the checklist: a card with a heading, and columns that fill the width.
 # Returns the panel for the apps. Its Tag is the card, so the whole group can be hidden or removed.
 function Add-CategoryCard {
@@ -1135,6 +1162,13 @@ function Add-CategoryCard {
     $card = [Windows.Controls.Border]::new()
     $card.Background = "#3B4252"
     $card.BorderBrush = "#434C5E"
+    if ($script:Aurora) {
+        $own = $script:AuroraColours[$script:CategoryPanels.Count % $script:AuroraColours.Count]
+        $header.Foreground = $own
+        $card.Background = Get-MixedColour $own "#3B4252" 0.07
+        $card.BorderBrush = Get-MixedColour $own "#3B4252" 0.4
+        $panel.Resources["GroupColour"] = [Windows.Media.BrushConverter]::new().ConvertFromString($own)
+    }
     $card.BorderThickness = [Windows.Thickness]::new(1)
     $card.CornerRadius = [Windows.CornerRadius]::new(8)
     $card.Padding = [Windows.Thickness]::new(16, 12, 8, 8)
@@ -1153,6 +1187,7 @@ function Build-PredefinedChecklist {
 
         foreach ($app in $AppCategories[$catName]) {
             $cb = [Windows.Controls.CheckBox]::new()
+            if ($script:Aurora) { $cb.SetResourceReference([Windows.Controls.Control]::BorderBrushProperty, "GroupColour") }
             $cb.Tag     = $app
             Set-AppLabel $cb
             $cb.IsChecked = $false   # nothing is chosen until the user chooses it
@@ -1840,6 +1875,7 @@ function Add-CustomAppDefinition {
     $row.Margin = [Windows.Thickness]::new(0, 5, 12, 5)
 
     $cb = [Windows.Controls.CheckBox]::new()
+    if ($script:Aurora) { $cb.SetResourceReference([Windows.Controls.Control]::BorderBrushProperty, "GroupColour") }
     $cb.ToolTip = "$(Get-AppDisplayType $type): $rawId"
     $cb.Tag     = $appDef
     $cb.IsChecked = $Selected

@@ -45,6 +45,14 @@ Windows keeps Print Screen and Win+Shift+T for itself. One button frees them for
 
 Finds shortcuts that go nowhere, dead "Open with" entries and broken file types. You can scan and preview without changing anything, and a cleanup makes backups first. [Read the cleanup guide](docs/clean-up.md)
 
+### Pick your colours
+
+PC Toolkit starts in calm Nord blue. Prefer more colour? Press **Use Aurora colours** at the top of the first screen, and the app installer changes to match the next time you open it.
+
+![The first screen in Aurora colours, with a different colour for each tool](docs/images/aurora-first-screen.png)
+
+![The app list in Aurora colours](docs/images/aurora-choose-apps.png)
+
 ## Guides
 
 - [Install apps and Office](docs/install-apps.md)
