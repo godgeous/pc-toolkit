@@ -65,7 +65,7 @@ PC Toolkit starts in calm Nord blue. Prefer more colour? Press **Use Aurora colo
 ## Safety and privacy
 
 - **Administrator permission:** buttons with a shield need it. Windows asks each time.
-- **Privacy:** PC Toolkit has no accounts, ads or usage tracking. It goes online to search for, install and update apps, and to check for a SlimBrave update.
+- **Privacy:** PC Toolkit has no accounts, ads or usage tracking. It goes online to search for, install and update apps, and to check for a SlimBrave update. It also asks GitHub once a day whether there is a newer PC Toolkit. To stop that, untick **Check once a day** at the bottom of the first screen.
 - **Other people's apps:** each app belongs to its maker and has its own terms and privacy policy. Some come from small GitHub projects, so look at a project's page before installing it.
 - **Logs:** files in `PC Toolkit data\Logs` include your Windows user name and PC name. Remove those before sharing a log.
 

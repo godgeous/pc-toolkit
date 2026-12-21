@@ -24,7 +24,9 @@ In `PC Toolkit data`, beside the app. Press **Open data folder** on the first sc
 Yes. Press **Use Aurora colours** at the top of the first screen, or **Use Nord blue** to go back. If the app installer is already open, close and reopen it to see the change. SlimBrave Neo keeps its own look.
 
 **How do I update PC Toolkit?**
-Close it, download the new version and replace the old file. Keep the `PC Toolkit data` folder to keep your choices.
+From version 1.2, PC Toolkit looks for a newer version once a day, when you open it, and tells you if there is one. **Get the update** opens the download page. You can also press **Check for updates**, or untick **Check once a day** to turn the daily check off.
+
+To update, close PC Toolkit, download the new version and replace the old file. Keep the `PC Toolkit data` folder to keep your choices.
 
 **How do I remove it?**
 Delete the app and `PC Toolkit data`. Apps you installed stay. If you changed Brave or your screenshot keys, undo that first.

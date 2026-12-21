@@ -9,10 +9,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,7 +26,7 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("PC Toolkit")]
 [assembly: AssemblyProduct("PC Toolkit")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 static class Program
 {
@@ -37,6 +40,7 @@ static class Program
             var main = new MainWindow(data);
             // --render <file.png>: saves a picture of the window and exits (used to check builds).
             if (args.Length == 2 && args[0] == "--render") { main.RenderTo(args[1]); return 0; }
+            main.CheckOnceADay();
             app.Run(main.Window);
             return 0;
         }
@@ -134,7 +138,7 @@ class MainWindow
 
     const string Layout = @"
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
-        Title='PC Toolkit' Width='860' Height='860' MinWidth='560' MinHeight='420'
+        Title='PC Toolkit' Width='860' Height='900' MinWidth='560' MinHeight='420'
         WindowStartupLocation='CenterScreen' FontFamily='Segoe UI' FontSize='13' Background='#2E3440' Foreground='#ECEFF4' UseLayoutRounding='True'>
   <Window.Resources>
         <!-- DARK THEME: scroll bars and tooltips -->
@@ -214,6 +218,23 @@ class MainWindow
         </Setter.Value>
       </Setter>
     </Style>
+    <Style TargetType='CheckBox'>
+      <Setter Property='Template'><Setter.Value>
+        <ControlTemplate TargetType='CheckBox'>
+          <DockPanel Background='Transparent'>
+            <Border x:Name='box' Width='15' Height='15' Background='#272C36' BorderBrush='#8A96AB' BorderThickness='1' CornerRadius='3' VerticalAlignment='Center' Margin='1,0,6,0'>
+              <Path x:Name='tick' Data='M2,6 L5,9.5 L11,2.5' Stroke='#ECEFF4' StrokeThickness='2' Visibility='Collapsed'/>
+            </Border>
+            <ContentPresenter VerticalAlignment='Center'/>
+          </DockPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='box' Property='BorderBrush' Value='#ECEFF4'/></Trigger>
+            <Trigger Property='IsChecked' Value='True'><Setter TargetName='tick' Property='Visibility' Value='Visible'/></Trigger>
+            <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='box' Property='BorderBrush' Value='White'/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
   </Window.Resources>
   <DockPanel Background='#2E3440'>
     <Border DockPanel.Dock='Top' Background='#272C36' Padding='24,16'>
@@ -242,6 +263,15 @@ class MainWindow
         <TextBlock x:Name='Status' Text='Ready' Foreground='#C3CBD9' VerticalAlignment='Center' TextWrapping='Wrap' Margin='0,0,12,8'/>
       </DockPanel>
     </Border>
+    <Border x:Name='UpdateBar' DockPanel.Dock='Top' Background='#3E4F47' BorderBrush='#A3BE8C' BorderThickness='0,0,0,1' Padding='24,10,16,2' Visibility='Collapsed'>
+      <DockPanel>
+        <StackPanel DockPanel.Dock='Right' Orientation='Horizontal'>
+          <Button x:Name='GetUpdate' ToolTip='Open the download page in your browser' Content='Get the update'/>
+          <Button x:Name='LaterUpdate' ToolTip='Hide this until the next daily check' Content='Not now'/>
+        </StackPanel>
+        <TextBlock x:Name='UpdateText' VerticalAlignment='Center' TextWrapping='Wrap' Margin='0,0,12,8'/>
+      </DockPanel>
+    </Border>
     <ScrollViewer VerticalScrollBarVisibility='Auto'>
       <StackPanel Margin='24,16,24,8'>
         <TextBlock TextWrapping='Wrap' Foreground='#C3CBD9' LineHeight='20' Margin='2,0,0,14'>
@@ -249,6 +279,11 @@ class MainWindow
           <Run x:Name='Shield' FontFamily='Segoe Fluent Icons, Segoe MDL2 Assets' Foreground='#88C0D0'>&#xEA18;</Run> means Windows will ask for administrator permission first.
         </TextBlock>
         <StackPanel x:Name='Cards'/>
+        <WrapPanel Margin='2,2,0,0'>
+          <TextBlock x:Name='VersionText' Foreground='#C3CBD9' VerticalAlignment='Center' Margin='0,0,14,8'/>
+          <Button x:Name='CheckUpdate' ToolTip='Ask GitHub whether there is a newer version' Content='Check for updates' Padding='10,4'/>
+          <CheckBox x:Name='AutoUpdate' ToolTip='Looks on GitHub at most once a day, when you open PC Toolkit. Nothing about you or your PC is included.' Content='Check once a day' Foreground='#C3CBD9' VerticalAlignment='Center' VerticalContentAlignment='Center' Margin='6,0,0,8'/>
+        </WrapPanel>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>
@@ -284,6 +319,115 @@ class MainWindow
         };
         BuildCards();
         ApplyTheme();
+
+        ReadUpdateSettings();
+        ((TextBlock)Window.FindName("VersionText")).Text = "PC Toolkit " + Short(Current);
+        var auto = (CheckBox)Window.FindName("AutoUpdate");
+        auto.IsChecked = autoCheck;
+        auto.Click += delegate { autoCheck = auto.IsChecked == true; SaveUpdateSettings(); };
+        ((Button)Window.FindName("CheckUpdate")).Click += delegate { CheckForUpdate(true); };
+        ((Button)Window.FindName("GetUpdate")).Click += delegate
+        {
+            if (newest == null) return;
+            try { Process.Start(Releases + "/tag/v" + newest); }
+            catch (Exception) { status.Text = "Your browser could not be opened. Go to " + Releases; }
+        };
+        ((Button)Window.FindName("LaterUpdate")).Click += delegate { newest = null; SaveUpdateSettings(); ShowUpdateBar(); };
+    }
+
+    // ---- Updates. This only looks and tells the user: it never downloads or replaces anything.
+    const string Releases = "https://github.com/godgeous/pc-toolkit/releases";
+    static readonly Version Current = Assembly.GetExecutingAssembly().GetName().Version;
+    bool autoCheck = true;
+    string lastCheck = "";   // yyyy-MM-dd
+    Version newest;          // a newer version found earlier, or null
+
+    string UpdateFile { get { return Path.Combine(data, "updates.txt"); } }
+
+    static string Short(Version v) { return v.Major + "." + v.Minor + (v.Build > 0 ? "." + v.Build : ""); }
+
+    // Three lines: on or off, the day of the last check, and the newer version if there is one.
+    void ReadUpdateSettings()
+    {
+        try
+        {
+            if (!File.Exists(UpdateFile)) return;
+            string[] lines = File.ReadAllLines(UpdateFile);
+            autoCheck = lines.Length == 0 || lines[0].Trim() != "off";
+            if (lines.Length > 1) lastCheck = lines[1].Trim();
+            if (lines.Length > 2) newest = NewerThanThis(lines[2].Trim());
+        }
+        catch (Exception) { }   // the usual settings apply
+    }
+
+    void SaveUpdateSettings()
+    {
+        try { File.WriteAllLines(UpdateFile, new[] { autoCheck ? "on" : "off", lastCheck, newest == null ? "" : newest.ToString() }); }
+        catch (Exception ex) { status.Text = "Your update choice could not be saved: " + ex.Message; }
+    }
+
+    // The version in "1.2.0" if it is newer than this app, otherwise null.
+    static Version NewerThanThis(string text)
+    {
+        if (!Regex.IsMatch(text, @"^\d{1,5}\.\d{1,5}\.\d{1,5}$")) return null;
+        Version found = new Version(text);
+        return found > new Version(Current.Major, Current.Minor, Current.Build) ? found : null;
+    }
+
+    void ShowUpdateBar()
+    {
+        ((Border)Window.FindName("UpdateBar")).Visibility = newest == null ? Visibility.Collapsed : Visibility.Visible;
+        if (newest != null)
+            ((TextBlock)Window.FindName("UpdateText")).Text = "PC Toolkit " + Short(newest) + " is available. You have " + Short(Current) + ".";
+    }
+
+    public void CheckOnceADay()
+    {
+        if (!autoCheck) return;
+        ShowUpdateBar();
+        if (lastCheck != DateTime.Now.ToString("yyyy-MM-dd")) CheckForUpdate(false);
+    }
+
+    void CheckForUpdate(bool asked)
+    {
+        var button = (Button)Window.FindName("CheckUpdate");
+        button.IsEnabled = false;
+        if (asked) status.Text = "Checking for updates...";
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            string latest = null;
+            try { latest = LatestVersion(Releases + "/latest"); }
+            catch (Exception) { }   // offline, or GitHub is not answering
+            Window.Dispatcher.BeginInvoke((Action)delegate
+            {
+                button.IsEnabled = true;
+                if (latest == null)
+                {
+                    if (asked) status.Text = "Could not check for updates. Check your internet connection and try again.";
+                    return;
+                }
+                newest = NewerThanThis(latest);
+                lastCheck = DateTime.Now.ToString("yyyy-MM-dd");
+                SaveUpdateSettings();
+                ShowUpdateBar();
+                if (asked) status.Text = newest == null ? "You have the latest version." : "PC Toolkit " + Short(newest) + " is available.";
+            });
+        });
+    }
+
+    // GitHub answers this address by pointing to the newest release, whose address ends in its version.
+    static string LatestVersion(string address)
+    {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        var request = (HttpWebRequest)WebRequest.Create(address);
+        request.AllowAutoRedirect = false;
+        request.Timeout = 10000;
+        request.UserAgent = "PC-Toolkit";
+        using (var response = (HttpWebResponse)request.GetResponse())
+        {
+            Match match = Regex.Match(response.Headers["Location"] ?? "", @"/releases/tag/v(\d+\.\d+\.\d+)$");
+            return match.Success ? match.Groups[1].Value : null;
+        }
     }
 
     // Read by the app installer too, so both windows match.
