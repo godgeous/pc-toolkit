@@ -1,0 +1,112 @@
+{
+  "scripts": [
+    {
+      "name": "Install apps and Office",
+      "description": "Setting up a PC? Tick the apps you want and they are downloaded and installed for you, one after another. You can also search for more, paste a GitHub link, or set up Microsoft Office.",
+      "path": "Scripts\\Install-Apps-Office.ps1",
+      "admin": true,
+      "gui": true,
+      "button": "Choose apps to install",
+      "tip": "Opens a list of apps to pick from. It asks before installing anything."
+    },
+    {
+      "name": "Slim down the Brave browser",
+      "description": "Turn off Brave features you do not use, such as Rewards, Wallet and VPN, with SlimBrave Neo. For a strict starting point, choose Import in its window and pick RecommendedSettings.json from the data folder.",
+      "path": "SlimBrave\\SlimBrave.ps1",
+      "admin": true,
+      "actions": [
+        {
+          "name": "Open SlimBrave Neo",
+          "args": {
+            "OriginalLocalAppData": "{LocalAppData}",
+            "OriginalSid": "{UserSid}"
+          },
+          "tip": "Opens SlimBrave Neo, where you choose which Brave features to turn off."
+        },
+        {
+          "name": "Check for a SlimBrave update",
+          "path": "SlimBrave\\Update-SlimBrave.ps1",
+          "admin": false,
+          "gui": false,
+          "keepOpen": true,
+          "tip": "Looks for a newer SlimBrave Neo on GitHub, shows what changed and asks before updating."
+        }
+      ],
+      "gui": true
+    },
+    {
+      "name": "Screenshot keys",
+      "description": "Windows keeps Print Screen and Win+Shift+T for itself. Free them so a screenshot app such as ShareX can use them, or give them back.",
+      "path": "Scripts\\Manage-Hotkeys.ps1",
+      "admin": false,
+      "actions": [
+        {
+          "name": "Free the keys for ShareX",
+          "args": {
+            "SetUpFor": "ShareX"
+          },
+          "keepOpen": true,
+          "confirm": "This restarts Windows Explorer if the Win+Shift+T setting changes, which closes open folder windows.",
+          "tip": "Stops Windows using Print Screen and Win+Shift+T. You then assign them in ShareX."
+        },
+        {
+          "name": "Give them back to Windows",
+          "args": {
+            "SetUpFor": "Windows"
+          },
+          "keepOpen": true,
+          "confirm": "This restarts Windows Explorer if the Win+Shift+T setting changes, which closes open folder windows.",
+          "tip": "Print Screen opens the Windows Snipping Tool again, and Win+Shift+T goes back to Windows."
+        },
+        {
+          "name": "More options",
+          "tip": "Opens a text menu where you can change one key at a time."
+        }
+      ]
+    },
+    {
+      "name": "Clean up leftovers",
+      "description": "Uninstalled apps often leave things behind: shortcuts that go nowhere, dead \"Open with\" entries and broken file types. Scan first to see what would be removed.",
+      "path": "Scripts\\OrphanCleanup.ps1",
+      "admin": true,
+      "keepOpen": true,
+      "actions": [
+        {
+          "name": "Scan (changes nothing)",
+          "args": {
+            "ScanAll": true
+          },
+          "tip": "Finds leftovers and saves reports you can read."
+        },
+        {
+          "name": "Preview (changes nothing)",
+          "args": {
+            "ScanAll": true,
+            "Apply": true,
+            "WhatIf": true
+          },
+          "tip": "Shows exactly what a cleanup would remove, without removing it."
+        },
+        {
+          "name": "Clean up",
+          "args": {
+            "ScanAll": true,
+            "Apply": true
+          },
+          "confirm": "This removes every orphan it finds, after backing up registry keys and moving shortcuts to a backup folder. Run a scan first and read the reports.",
+          "tip": "Removes the leftovers it finds, after making a backup. Scan first."
+        },
+        {
+          "name": "Fix broken icons",
+          "args": {
+            "IconCache": true,
+            "Apply": true
+          },
+          "admin": false,
+          "confirm": "This closes and restarts Windows Explorer, including open folder windows.",
+          "tip": "Rebuilds the Windows icon cache, which helps when icons look blank or wrong."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# Private: logs contain your Windows user name and PC name
+Logs/
+PC Toolkit data/
+*.selection.json
+SlimBrave/Previous/
+
+# Built by App/Build.ps1. Attach it to a release instead.
+*.exe
